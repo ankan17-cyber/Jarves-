@@ -1,0 +1,77 @@
+
+name: JARVIS Android APK Builder
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Verify Android project
+        run: |
+          set -e
+          test -f JarvisAndroid/settings.gradle.kts -o \
+               -f JarvisAndroid/settings.gradle
+          test -f JarvisAndroid/app/build.gradle.kts -o \
+               -f JarvisAndroid/app/build.gradle
+          test -f JarvisAndroid/app/src/main/AndroidManifest.xml
+          echo "Project structure verified"
+
+      - name: Verify Android SDK
+        run: |
+          echo "SDK: $ANDROID_HOME"
+          test -d "$ANDROID_HOME"
+          ls "$ANDROID_HOME/platforms"
+
+      - name: Configure JVM
+        run: |
+          mkdir -p ~/.gradle
+          echo "org.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8" >> ~/.gradle/gradle.properties
+
+      - name: Build debug APK
+        run: |
+          cd JarvisAndroid
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew --no-daemon clean assembleDebug
+          else
+            gradle --no-daemon clean assembleDebug
+          fi
+
+      - name: Verify APK
+        run: |
+          APK="JarvisAndroid/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          echo "APK successfully generated"
+          ls -lh "$APK"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-ANDROID-APK
+          path: JarvisAndroid/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+          
